@@ -1,0 +1,13 @@
+.git
+.gitignore
+.idea
+*.iml
+.vscode
+*.md
+target/
+build/
+*.log
+.DS_Store
+.env
+.env.*
+!scripts/

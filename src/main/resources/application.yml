@@ -1,0 +1,20 @@
+spring:
+  application:
+    name: springboot-docker-demo
+  profiles:
+    active: local
+
+server:
+  port: 8080
+
+# 本地默认不启用 Knife4j 生产可关闭
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+knife4j:
+  enable: true
+  setting:
+    language: zh_cn

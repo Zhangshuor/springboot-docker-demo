@@ -1,0 +1,76 @@
+# 使用方式：
+# 1) 先本地打包：mvn clean package -DskipTests
+# 2) 启动：docker compose up -d
+# 应用通过挂载宿主机构建好的 jar 运行，版本迭代时只需重新 mvn package 并重启 app 服务，无需重新构建镜像。
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: springboot-docker-demo-mysql
+    restart: unless-stopped
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-demo}
+    ports:
+      - "${MYSQL_PORT:-3306}:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+      # 首次启动时自动执行（按文件名顺序：01 -> 02）
+      - ./scripts/sql/schema/V1__init_schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+      - ./scripts/sql/data/V2__seed_data.sql:/docker-entrypoint-initdb.d/02-data.sql
+    healthcheck:
+      test: ["CMD", "sh", "-c", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - app-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: springboot-docker-demo-redis
+    restart: unless-stopped
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - app-net
+
+  app:
+    image: springboot-docker-demo:latest
+    build: .
+    container_name: springboot-docker-demo-app
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-demo}
+      MYSQL_USER: root
+      MYSQL_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    volumes:
+      # 挂载宿主机构建好的 jar，版本迭代时只需 mvn package 后重启本服务
+      - ./target/springboot-docker-demo-0.0.1-SNAPSHOT.jar:/app/app.jar
+    command: ["java", "-jar", "/app/app.jar"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks:
+      - app-net
+
+volumes:
+  mysql_data:
+  redis_data:
+
+networks:
+  app-net:
+    driver: bridge
